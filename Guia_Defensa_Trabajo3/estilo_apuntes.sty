@@ -1,0 +1,575 @@
+% !TEX program = xelatex
+% =========================================================
+% estilo_apuntes.sty — Estilo Cuaderno Casero / Humano
+% =========================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{estilo_apuntes}[2026/11/27 Estilo cuaderno casero y humano]
+
+% --- Idioma y tipografías locales (XeLaTeX + fontspec) ---
+\RequirePackage[spanish,es-tabla]{babel}
+\RequirePackage{fontspec}
+
+% Fuente principal de lectura: Balsamiq Sans (cálida, humana, nada corporativa y muy legible)
+\setmainfont{BalsamiqSans}[
+    Path = ./fonts/,
+    Extension = .ttf,
+    UprightFont = *-Regular,
+    BoldFont = *-Bold,
+    ItalicFont = *-Italic,
+    BoldItalicFont = *-BoldItalic,
+    Scale = 0.92
+]
+
+\setsansfont{BalsamiqSans}[
+    Path = ./fonts/,
+    Extension = .ttf,
+    UprightFont = *-Regular,
+    BoldFont = *-Bold,
+    ItalicFont = *-Italic,
+    BoldItalicFont = *-BoldItalic,
+    Scale = 0.92
+]
+
+% Fuente monoespaciada tipo máquina de escribir: Courier Prime
+\setmonofont{CourierPrime}[
+    Path = ./fonts/,
+    Extension = .ttf,
+    UprightFont = *-Regular,
+    BoldFont = *-Bold,
+    ItalicFont = *-Italic,
+    Scale = 0.92
+]
+
+% Fuentes manuscritas caseras: Kalam (bolígrafo limpio) y Caveat (rotulador expresivo)
+\newfontfamily\letraMano{Kalam}[
+    Path = ./fonts/,
+    Extension = .ttf,
+    UprightFont = *-Regular,
+    BoldFont = *-Bold,
+    Scale = 1.05
+]
+
+\newfontfamily\letraRotulador{Caveat}[
+    Path = ./fonts/,
+    Extension = .ttf,
+    UprightFont = *-Regular,
+    BoldFont = *-Bold,
+    Scale = 1.25
+]
+
+% --- Márgenes cómodos de cuaderno ---
+\RequirePackage[a4paper, left=2.4cm, right=2.2cm, top=2.4cm, bottom=2.4cm, headheight=24pt]{geometry}
+\RequirePackage{parskip}
+\linespread{1.18}
+
+% --- Matemáticas, tablas y listas ---
+\RequirePackage{amsmath, amssymb}
+\RequirePackage{booktabs}
+\RequirePackage{colortbl}
+\RequirePackage{enumitem}
+
+% --- Paleta Cuaderno Casero (Papel crema + Tinta sepia-carbón + Rotuladores pastel) ---
+\RequirePackage{xcolor}
+\definecolor{nbPaper}{HTML}{FCF9F2}      % Papel crema de cuaderno
+\definecolor{nbCard}{HTML}{FFFDF9}       % Recorte de papel blanco cálido
+\definecolor{nbKraft}{HTML}{EDE3D2}      % Lomo kraft / cartulina natural
+\definecolor{nbInk}{HTML}{2D2724}        % Tinta marrón-carbón cálida (no negro puro)
+\definecolor{nbPencil}{HTML}{6E655F}     % Gris grafito / lápiz suave
+\definecolor{nbMargin}{HTML}{EBCBC4}     % Línea de margen de libreta (rosa pálido)
+\definecolor{nbRule}{HTML}{DED6C8}       % Rayado suave del papel
+\definecolor{nbGrid}{HTML}{EAE4D8}       % Cuadrícula tenue para ejemplos
+
+\definecolor{nbSage}{HTML}{4A7561}       % Bolígrafo verde bosque/salvia
+\definecolor{nbSageHi}{HTML}{D5E8DC}     % Subrayador pastel menta/salvia
+\definecolor{nbSageBg}{HTML}{F4F9F5}
+
+\definecolor{nbClay}{HTML}{B55947}       % Bolígrafo terracota / rojo teja
+\definecolor{nbClayHi}{HTML}{F7D6CC}     % Washi tape / subrayador melocotón
+\definecolor{nbClayBg}{HTML}{FDF5F2}
+
+\definecolor{nbSticky}{HTML}{FFF6D1}     % Post-it amarillo mantequilla
+\definecolor{nbStickyBorder}{HTML}{E6D393}
+\definecolor{nbOchre}{HTML}{996B1D}      % Tinta mostaza oscura
+
+\definecolor{nbBerry}{HTML}{5E548E}      % Bolígrafo violeta/índigo suave
+\definecolor{nbBerryHi}{HTML}{E2DDF2}
+
+% Color del papel y de la tinta en todo el documento
+\AtBeginDocument{\pagecolor{nbPaper}\color{nbInk}}
+
+% --- TikZ (con trazos a mano alzada) y PGFPlots ---
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, decorations.pathmorphing}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Estilo de trazo ligeramente irregular (dibujado a mano)
+\tikzset{
+    trazoMano/.style={
+        decorate,
+        decoration={random steps, segment length=5pt, amplitude=0.45pt}
+    },
+    washiSage/.style={
+        fill=nbSageHi, draw=nbSage!25, line width=0.3pt, fill opacity=0.82
+    },
+    washiClay/.style={
+        fill=nbClayHi, draw=nbClay!25, line width=0.3pt, fill opacity=0.82
+    }
+}
+
+% --- Helpers inline humanos: subrayador fluorescente pastel y nota a bolígrafo ---
+\newcommand{\subrayar}[1]{%
+    \tikz[baseline=(X.base)]{%
+        \node[inner xsep=2pt, inner ysep=1pt, fill=nbSageHi!85, rounded corners=2pt] (X) {#1};%
+    }%
+}
+
+\newcommand{\notamano}[1]{{\letraMano\color{nbClay}#1}}
+
+% --- Listas con garabatos sencillos a bolígrafo ---
+\newcommand{\bulletMano}{%
+    \tikz[baseline=-0.55ex]{%
+        \fill[nbClay!85] (0,0) circle (1.8pt);
+        \draw[nbClay!45, line width=0.55pt] (0.2pt,0.1pt) circle (2.8pt);
+    }%
+}
+\setlist[itemize,1]{
+    label={\bulletMano},
+    itemsep=3pt, topsep=4pt, leftmargin=1.5em
+}
+\setlist[itemize,2]{
+    label=\textcolor{nbSage}{\letraMano\bfseries --},
+    itemsep=2pt, topsep=2pt
+}
+\setlist[enumerate,1]{
+    label={\letraMano\bfseries\color{nbSage}\arabic*)},
+    itemsep=3pt, topsep=4pt
+}
+
+% --- Figuras, subfiguras y pies en letra manuscrita (siempre debajo) ---
+\RequirePackage{graphicx}
+\graphicspath{{assets/}{./}}
+\RequirePackage{float}
+\RequirePackage[section]{placeins}
+\RequirePackage{needspace}
+\RequirePackage{caption}
+\RequirePackage{subcaption}
+\DeclareCaptionFont{mano}{\letraMano\normalsize\color{nbPencil}}
+\DeclareCaptionFont{manobold}{\letraMano\bfseries\normalsize\color{nbInk}}
+\DeclareCaptionLabelSeparator{tilde}{\;\textcolor{nbClay}{\textbf{\textasciitilde}}\;}
+\captionsetup{
+    font=mano,
+    labelfont=manobold,
+    labelsep=tilde,
+    position=bottom,
+    skip=8pt
+}
+\captionsetup[subfigure]{
+    font={mano, small},
+    labelfont={manobold, small},
+    labelsep=space
+}
+
+% --- Títulos de sección con subrayador pastel y línea a mano alzada ---
+\RequirePackage{titlesec}
+\newcommand{\badgeSeccion}[1]{%
+    \tikz[baseline=(n.base)]{%
+        \fill[nbSageHi, rounded corners=3pt, rotate=-2] (-0.32,-0.16) rectangle (0.48,0.42);
+        \node[inner sep=0pt, font=\letraMano\bfseries\Large\color{nbSage!85!black}] (n) {\##1};
+    }%
+}
+\newcommand{\lineaSeccionMano}{%
+    \vspace{-6pt}\noindent
+    \begin{tikzpicture}
+        \draw[nbClay!75, line width=1.2pt, trazoMano] (0,0) -- (2.8cm,0);
+        \draw[nbRule, line width=0.7pt, dashed] (2.95cm,0) -- (\dimexpr\textwidth-2pt\relax,0);
+    \end{tikzpicture}%
+}
+
+\titleformat{\section}
+    {\Large\letraMano\bfseries\color{nbInk}}
+    {\badgeSeccion{\thesection}}
+    {0.55em}{}
+    [\lineaSeccionMano]
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+
+\titleformat{\subsection}
+    {\needspace{6\baselineskip}\large\letraMano\bfseries\color{nbInk}}
+    {\textcolor{nbClay}{\letraMano\bfseries\thesubsection\;\raisebox{0.5pt}{$\rightarrow$}}}
+    {0.45em}{}
+\titlespacing*{\subsection}{0pt}{12pt}{4pt}
+
+\titleformat{\subsubsection}
+    {\needspace{4\baselineskip}\normalsize\letraMano\bfseries\color{nbBerry}}
+    {\thesubsubsection}
+    {0.45em}{}
+
+% --- Cabecera y pie de cuaderno (con margen rojo tenue de libreta) ---
+\RequirePackage{fancyhdr}
+\RequirePackage{lastpage}
+
+\newcommand{\dibujarMargenLibreta}{%
+    \begin{tikzpicture}[remember picture, overlay]
+        % Línea vertical clásica de margen izquierdo de libreta
+        \draw[nbMargin, line width=0.6pt]
+            ([xshift=1.55cm]current page.north west) -- ([xshift=1.55cm]current page.south west);
+    \end{tikzpicture}%
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\dibujarMargenLibreta{\letraMano\small\color{nbSage}\asignatura}}
+\fancyhead[R]{{\letraMano\small\color{nbPencil}\tema}}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[R]{%
+    \begin{tikzpicture}[baseline=(p.base)]
+        \node[inner sep=0pt, font=\letraMano\normalsize\color{nbPencil}] (p) {pág.\ \textbf{\color{nbInk}\thepage}\ de \pageref{LastPage}};
+        \draw[nbClay!65, line width=0.8pt, trazoMano] (p.south west) -- (p.south east);
+    \end{tikzpicture}%
+}
+
+\fancypagestyle{plain}{%
+    \fancyhf{}%
+    \fancyhead[L]{\dibujarMargenLibreta}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \fancyfoot[R]{%
+        \begin{tikzpicture}[baseline=(p.base)]
+            \node[inner sep=0pt, font=\letraMano\normalsize\color{nbPencil}] (p) {pág.\ \textbf{\color{nbInk}\thepage}\ de \pageref{LastPage}};
+            \draw[nbClay!65, line width=0.8pt, trazoMano] (p.south west) -- (p.south east);
+        \end{tikzpicture}%
+    }%
+}
+
+% --- Enlaces discretos ---
+\RequirePackage[colorlinks=true, linkcolor=nbSage!85!black, urlcolor=nbClay, citecolor=nbBerry]{hyperref}
+
+% =========================================================
+% CAJAS DE ESTUDIO CASERAS (tcolorbox + trazos a mano / washi tape / cuadrícula)
+% =========================================================
+\RequirePackage[most]{tcolorbox}
+
+% 1) DEFINICIÓN: Ficha de estudio blanca con trazo a mano y título subrayado en menta
+\newtcolorbox{definicion}[1][Definición]{
+    enhanced, breakable,
+    colback=nbCard, frame hidden,
+    boxrule=0pt, arc=3pt,
+    left=13pt, right=13pt, top=11pt, bottom=10pt,
+    before skip=11pt, after skip=11pt,
+    underlay={
+        \draw[nbRule!90!black, fill=nbRule!55, rounded corners=3pt]
+            ([xshift=2pt, yshift=-2pt]frame.south west) rectangle ([xshift=2pt, yshift=-2pt]frame.north east);
+        \fill[nbCard, rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+        \draw[nbSage!75, line width=1.0pt, trazoMano] (frame.south west) rectangle (frame.north east);
+    },
+    attach title to upper={\par\vspace{5pt}},
+    fonttitle=\letraMano\bfseries\large\color{nbInk},
+    title={%
+        \tikz[baseline=(t.base)]{%
+            \node[fill=nbSageHi, rounded corners=3pt, inner xsep=6pt, inner ysep=1.5pt] (t) {#1};
+        }%
+    }
+}
+
+% 2) IMPORTANTE: Post-it amarillo mantequilla pegado con tira de washi tape
+\newtcolorbox{importante}[1][¡Ojo para el examen!]{
+    enhanced,
+    colback=nbSticky, frame hidden,
+    boxrule=0pt, arc=2pt,
+    left=14pt, right=14pt, top=14pt, bottom=10pt,
+    before skip=14pt, after skip=11pt,
+    underlay={
+        \fill[black!8, rounded corners=2pt]
+            ([xshift=2.5pt, yshift=-2.5pt]frame.south west) rectangle ([xshift=2.5pt, yshift=-2.5pt]frame.north east);
+        \fill[nbSticky] (frame.south west) rectangle (frame.north east);
+        \draw[nbStickyBorder, line width=0.9pt, trazoMano] (frame.south west) rectangle (frame.north east);
+        % Tira de washi tape melocotón arriba en el centro
+        \begin{scope}[shift={($(frame.north)+(0,0)$)}, rotate=2]
+            \path[washiClay, trazoMano] (-1.15cm, -0.16cm) rectangle (1.15cm, 0.20cm);
+        \end{scope}
+    },
+    attach title to upper={\par\vspace{3pt}},
+    fonttitle=\letraMano\bfseries\large\color{nbOchre!80!black},
+    title={$\star$\hspace{0.35em}#1}
+}
+
+% 3) EJEMPLO: Recorte de hoja cuadriculada de libreta
+\newtcolorbox{ejemplo}[1][Ejemplo resuelto]{
+    enhanced, breakable,
+    colback=nbCard, frame hidden,
+    boxrule=0pt, arc=3pt,
+    left=16pt, right=13pt, top=11pt, bottom=10pt,
+    before skip=11pt, after skip=11pt,
+    underlay={
+        \begin{scope}
+            \clip[rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+            \fill[nbCard] (frame.south west) rectangle (frame.north east);
+            \draw[step=0.45cm, nbGrid, line width=0.35pt] (frame.south west) grid (frame.north east);
+            \draw[nbMargin, line width=0.7pt] ([xshift=9pt]frame.north west) -- ([xshift=9pt]frame.south west);
+        \end{scope}
+        \draw[nbBerry!55, line width=0.9pt, trazoMano] (frame.south west) rectangle (frame.north east);
+    },
+    attach title to upper={\par\vspace{4pt}},
+    fonttitle=\letraMano\bfseries\large\color{nbBerry},
+    title={$\triangleright$\hspace{0.3em}#1}
+}
+
+% 4) FÓRMULA: Recuadro a doble pasada de rotulador terracota
+\newtcolorbox{formula}[1][Fórmula para recordar]{
+    enhanced,
+    colback=nbClayBg, frame hidden,
+    boxrule=0pt, arc=6pt,
+    left=13pt, right=13pt, top=10pt, bottom=10pt,
+    before skip=11pt, after skip=11pt,
+    underlay={
+        \fill[nbClayBg, rounded corners=6pt] (frame.south west) rectangle (frame.north east);
+        \draw[nbClay!80, line width=1.15pt, rounded corners=5pt, trazoMano]
+            (frame.south west) rectangle (frame.north east);
+        \draw[nbClay!45, line width=0.7pt, rounded corners=6pt]
+            ([xshift=-1.5pt, yshift=-1.5pt]frame.south west) rectangle ([xshift=1.5pt, yshift=1.5pt]frame.north east);
+    },
+    attach title to upper={\par\vspace{3pt}},
+    fonttitle=\letraMano\bfseries\large\color{nbClay},
+    title={#1}
+}
+
+% =========================================================
+% PORTADA DE CUADERNO CASERO Y CABECERA COMPACTA
+% =========================================================
+\providecommand{\universidad}{}
+\providecommand{\asignatura}{Asignatura}
+\providecommand{\tema}{Título del tema}
+\providecommand{\subtema}{}
+\providecommand{\autor}{}
+\providecommand{\curso}{}
+\providecommand{\fecha}{\today}
+
+\newcommand{\portadaApuntes}{%
+    \begin{titlepage}
+        \thispagestyle{empty}
+        \begin{tikzpicture}[remember picture, overlay]
+            % Fondo punteado tipo bullet journal en la parte derecha
+            \begin{scope}
+                \clip ([xshift=2.8cm]current page.north west) rectangle (current page.south east);
+                \foreach \x in {3.4, 4.1, ..., 20.6} {
+                    \foreach \y in {0.8, 1.5, ..., 29.0} {
+                        \fill[nbRule!85] ([xshift=\x cm, yshift=-\y cm]current page.north west) circle (0.55pt);
+                    }
+                }
+            \end{scope}
+
+            % Lomo izquierdo tipo cuaderno kraft cosido
+            \fill[nbKraft] (current page.north west) rectangle ([xshift=2.8cm]current page.south west);
+            \draw[nbPencil!45, line width=0.8pt] ([xshift=2.8cm]current page.north west) -- ([xshift=2.8cm]current page.south west);
+            % Costura de hilo en el lomo
+            \draw[nbPencil!55, dashed, dash pattern=on 5pt off 4pt, line width=1.1pt]
+                ([xshift=2.35cm, yshift=-0.8cm]current page.north west) -- ([xshift=2.35cm, yshift=0.8cm]current page.south west);
+
+            % Nota manuscrita vertical en el lomo
+            \node[rotate=90, anchor=south, font=\letraMano\normalsize\color{nbPencil}]
+                at ([xshift=1.35cm, yshift=4.5cm]current page.south west)
+                {Cuaderno personal de estudio};
+        \end{tikzpicture}
+
+        \hspace*{1.4cm}%
+        \begin{minipage}[t]{\dimexpr\textwidth-1.4cm\relax}
+            \vspace*{1.6cm}
+
+            % Etiqueta grande de papel pegada con washi tape en las esquinas
+            \begin{tcolorbox}[
+                enhanced,
+                colback=nbCard, frame hidden,
+                left=18pt, right=18pt, top=20pt, bottom=18pt,
+                underlay={
+                    \fill[black!7, rounded corners=4pt]
+                        ([xshift=3pt, yshift=-3pt]frame.south west) rectangle ([xshift=3pt, yshift=-3pt]frame.north east);
+                    \fill[nbCard, rounded corners=4pt] (frame.south west) rectangle (frame.north east);
+                    \draw[nbPencil!55, line width=1.0pt, trazoMano] (frame.south west) rectangle (frame.north east);
+                    % Dos tiras de washi tape en las esquinas superiores
+                    \begin{scope}[shift={(frame.north west)}, rotate=28]
+                        \path[washiSage, trazoMano] (-0.75cm, -0.18cm) rectangle (0.95cm, 0.18cm);
+                    \end{scope}
+                    \begin{scope}[shift={(frame.north east)}, rotate=-26]
+                        \path[washiClay, trazoMano] (-0.95cm, -0.18cm) rectangle (0.75cm, 0.18cm);
+                    \end{scope}
+                }
+            ]
+                \if\relax\detokenize\expandafter{\universidad}\relax\else
+                    {\texttt{\footnotesize\color{nbPencil}\universidad}\par}
+                    \vspace{0.35cm}
+                \fi
+
+                % Asignatura subrayada con marcador menta
+                \tikz[baseline=(asig.base)]{%
+                    \node[fill=nbSageHi, rounded corners=3pt, inner xsep=8pt, inner ysep=2.5pt, font=\letraMano\bfseries\large\color{nbSage!85!black}] (asig) {\asignatura};
+                }\par
+                \vspace{0.65cm}
+
+                % Título grande en rotulador manuscrito
+                {\raggedright\fontsize{32}{36}\selectfont\letraRotulador\bfseries\color{nbInk}\tema\par}
+
+                \vspace{0.35cm}
+                \begin{tikzpicture}
+                    \draw[nbClay!80, line width=1.4pt, trazoMano] (0,0) -- (4.2cm,0);
+                \end{tikzpicture}\par
+
+                \if\relax\detokenize\expandafter{\subtema}\relax\else
+                    \vspace{0.4cm}
+                    {\large\itshape\color{nbPencil}\subtema\par}
+                \fi
+            \end{tcolorbox}
+
+            % Pequeño boceto / doodle a mano en el centro del cuaderno
+            \vspace{1.8cm}
+            \begin{center}
+                \begin{tikzpicture}[scale=1.0]
+                    \draw[nbRule, line width=0.6pt, dashed] (-3.8,0) -- (3.8,0);
+                    \draw[nbSage!75, line width=1.3pt, smooth, samples=90, domain=-3.4:3.4]
+                        plot (\x, {0.42*sin(\x*95)*exp(-0.15*abs(\x))});
+                    \draw[nbClay!75, line width=1.1pt, smooth, samples=90, domain=-3.4:3.4]
+                        plot (\x, {0.26*cos(\x*95)});
+                    \node[font=\letraMano\small\color{nbPencil}] at (0,-0.85) {$\sim$ notas, esquemas y ejercicios de clase $\sim$};
+                \end{tikzpicture}
+            \end{center}
+        \end{minipage}
+
+        \vfill
+
+        % Ficha inferior de propietario del cuaderno (con líneas punteadas para rellenar)
+        \hspace*{1.4cm}%
+        \begin{minipage}[b]{\dimexpr\textwidth-1.4cm\relax}
+            \begin{tcolorbox}[
+                enhanced,
+                colback=nbCard!85, frame hidden,
+                left=14pt, right=14pt, top=10pt, bottom=10pt,
+                underlay={
+                    \fill[nbCard!90, rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+                    \draw[nbRule!90!black, line width=0.8pt, dashed, rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+                }
+            ]
+                \begin{tabular}{@{}p{0.50\linewidth}p{0.46\linewidth}@{}}
+                    {\footnotesize\texttt{\color{nbPencil}Apuntes de:}} &
+                    {\footnotesize\texttt{\color{nbPencil}Fecha / Curso:}} \\[3pt]
+                    \parbox[t]{0.48\linewidth}{\raggedright\letraMano\large\color{nbInk}\autor} &
+                    \parbox[t]{0.45\linewidth}{\raggedright{\letraMano\large\color{nbInk}\fecha}%
+                    \if\relax\detokenize\expandafter{\curso}\relax\else
+                        {\par\vspace{1pt}\footnotesize\texttt{\color{nbPencil}\curso}}%
+                    \fi}
+                \end{tabular}
+            \end{tcolorbox}
+            \vspace*{0.8cm}
+        \end{minipage}
+    \end{titlepage}
+    \setcounter{page}{1}
+}
+
+% Cabecera compacta casera (alternativa sin portada de página entera)
+\newcommand{\cabeceraApuntes}{%
+    \thispagestyle{plain}%
+    \noindent
+    \begin{tcolorbox}[
+        enhanced,
+        colback=nbCard, frame hidden,
+        left=14pt, right=14pt, top=12pt, bottom=10pt,
+        underlay={
+            \fill[nbCard, rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+            \draw[nbPencil!50, line width=0.9pt, trazoMano] (frame.south west) rectangle (frame.north east);
+            \begin{scope}[shift={($(frame.north west)+(1.2cm,0)$)}, rotate=3]
+                \path[washiSage, trazoMano] (-0.9cm, -0.14cm) rectangle (0.9cm, 0.16cm);
+            \end{scope}
+        }
+    ]
+        {\letraMano\normalsize\bfseries\color{nbSage}\asignatura}\par
+        \vspace{2pt}
+        {\raggedright\fontsize{24}{28}\selectfont\letraRotulador\bfseries\color{nbInk}\tema\par}
+        \if\relax\detokenize\expandafter{\subtema}\relax\else
+            \vspace{2pt}
+            {\normalsize\itshape\color{nbPencil}\subtema\par}
+        \fi
+        \vspace{6pt}
+        {\footnotesize\texttt{\color{nbPencil}%
+            \if\relax\detokenize\expandafter{\autor}\relax\else\autor\ \cdot\ \fi
+            \fecha%
+        }}
+    \end{tcolorbox}
+    \vspace{8pt}
+}
+
+% --- Índice tipo libreta con líneas punteadas ---
+\newcommand{\indiceApuntes}{%
+    \begin{tcolorbox}[
+        enhanced,
+        colback=nbCard, frame hidden,
+        left=14pt, right=14pt, top=10pt, bottom=10pt,
+        underlay={
+            \fill[nbCard, rounded corners=4pt] (frame.south west) rectangle (frame.north east);
+            \draw[nbRule!90!black, line width=0.9pt, trazoMano] (frame.south west) rectangle (frame.north east);
+            \begin{scope}[shift={($(frame.north west)+(1.6cm,0)$)}, rotate=-2]
+                \path[washiSage, trazoMano] (-1.0cm, -0.14cm) rectangle (1.0cm, 0.16cm);
+            \end{scope}
+        }
+    ]
+        \renewcommand{\contentsname}{{\letraMano\large\bfseries\color{nbInk}Índice del cuaderno}}
+        {\small\tableofcontents}
+    \end{tcolorbox}
+    \vspace{10pt}
+}
+
+% =========================================================
+% MACROS RÁPIDAS PARA FIGURAS (recorte pegado con celo/washi, pie debajo)
+% =========================================================
+
+\newtcolorbox{marcografico}{
+    enhanced,
+    colback=nbCard, frame hidden,
+    left=10pt, right=10pt, top=12pt, bottom=10pt,
+    halign=center,
+    underlay={
+        \fill[black!5, rounded corners=3pt]
+            ([xshift=2pt, yshift=-2pt]frame.south west) rectangle ([xshift=2pt, yshift=-2pt]frame.north east);
+        \fill[nbCard, rounded corners=3pt] (frame.south west) rectangle (frame.north east);
+        \draw[nbRule!95!black, line width=0.8pt, trazoMano] (frame.south west) rectangle (frame.north east);
+        % Esquinas de celo / washi tape sujetando la figura
+        \begin{scope}[shift={(frame.north west)}, rotate=30]
+            \path[washiSage, trazoMano] (-0.48cm, -0.12cm) rectangle (0.58cm, 0.12cm);
+        \end{scope}
+        \begin{scope}[shift={(frame.north east)}, rotate=-28]
+            \path[washiClay, trazoMano] (-0.58cm, -0.12cm) rectangle (0.48cm, 0.12cm);
+        \end{scope}
+    }
+}
+
+% 1) Figura única desde assets/:
+%    \figura[ancho]{archivo}{Pie de figura}{etiqueta}
+\newcommand{\figura}[4][0.78\textwidth]{%
+    \begin{figure}[htbp]
+        \centering
+        \begin{marcografico}
+            \includegraphics[width=#1]{#2}
+        \end{marcografico}
+        \caption{#3}
+        \if\relax\detokenize{#4}\relax\else\label{#4}\fi
+    \end{figure}
+}
+
+% 2) Dos figuras en paralelo desde assets/:
+%    \dosfiguras{arch1}{pie1}{arch2}{pie2}{Pie general}{etiqueta}
+\newcommand{\dosfiguras}[6]{%
+    \begin{figure}[htbp]
+        \centering
+        \begin{marcografico}
+            \begin{subfigure}[b]{0.47\textwidth}
+                \centering
+                \includegraphics[width=\textwidth]{#1}
+                \caption{#2}
+            \end{subfigure}
+            \hfill
+            \begin{subfigure}[b]{0.47\textwidth}
+                \centering
+                \includegraphics[width=\textwidth]{#3}
+                \caption{#4}
+            \end{subfigure}
+        \end{marcografico}
+        \caption{#5}
+        \if\relax\detokenize{#6}\relax\else\label{#6}\fi
+    \end{figure}
+}

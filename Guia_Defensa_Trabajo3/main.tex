@@ -1,0 +1,712 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+\usepackage{estilo_apuntes}
+\usepackage{listings}
+\usepackage{tabularx}
+\usepackage{array}
+\emergencystretch=2.5em
+
+% --- Estilo de bloques de código FlexScript (Courier Prime + ajuste de línea automático) ---
+\lstdefinestyle{flexscript}{
+    basicstyle=\ttfamily\footnotesize\color{nbInk},
+    keywordstyle=\bfseries\color{nbSage!85!black},
+    commentstyle=\itshape\color{nbPencil},
+    stringstyle=\color{nbClay},
+    morekeywords={Object,int,double,string,treenode,Array,Variant,if,else,for,return,Table,Model,Math},
+    morecomment=[l]{//},
+    morestring=[b]",
+    breaklines=true,
+    breakatwhitespace=false,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    tabsize=2,
+    aboveskip=2pt,
+    belowskip=2pt,
+    literate=
+        {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+        {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+        {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {ª}{{\textordfeminine}}1 {º}{{\textordmasculine}}1
+}
+
+\newtcblisting{codigoFlex}[1][FlexScript]{
+    enhanced, breakable,
+    colback=nbCard,
+    colframe=nbRule!95!black,
+    boxrule=0.9pt,
+    arc=3pt,
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=8pt, after skip=9pt,
+    listing only,
+    listing options={style=flexscript},
+    title={{\letraMano\bfseries\normalsize\color{nbInk}#1}},
+    colbacktitle=nbKraft!75,
+    attach boxed title to top left={xshift=8pt, yshift=-2mm},
+    boxed title style={
+        colframe=nbPencil!55,
+        boxrule=0.7pt,
+        arc=2pt,
+        top=1.5pt, bottom=1.5pt, left=6pt, right=6pt
+    }
+}
+
+% =========================================================
+% METADATOS DEL CUADERNO DE DEFENSA
+% =========================================================
+\renewcommand{\universidad}{Sistemas Integrados de Fabricación · Trabajo 3 (Grupo SIF-M1-E2-T3)}
+\renewcommand{\asignatura}{Guía de Defensa Oral}
+\renewcommand{\tema}{Célula de Ejes en Dos Fases de Torneado}
+\renewcommand{\subtema}{Explicación código a código por sistemas de control: Modelo Base, Modelo de Mejoras y Excel de Tiempos y Costes}
+\renewcommand{\autor}{Santiago Criado Gonzalo \\ Daniel Rosado García \\ Mariam Harb Marco \\ Beatriz García Tomé}
+\renewcommand{\curso}{Curso 2026 / 2027}
+\renewcommand{\fecha}{Diciembre 2026}
+
+\begin{document}
+
+\portadaApuntes
+\indiceApuntes
+
+% =========================================================
+% CAPÍTULO 1: MODELO BASE (SIF-M1-E2-T3-base.fsm)
+% =========================================================
+\clearpage
+\section{Modelo Base (\texttt{SIF-M1-E2-T3-base.fsm}) — Código a código}
+
+Este capítulo recorre \subrayar{todos los códigos y disparadores (\textit{triggers})} del modelo base agrupados en \textbf{seis sistemas de control}. Si el profesor pregunta ``\textit{¿cómo habéis programado X en FlexSim?}'' o ``\textit{¿para qué sirve esta línea?}'', aquí está la respuesta exacta y el porqué de cada decisión de diseño.
+
+\subsection{Visión general, tablas globales y arquitectura modular}
+
+La célula fabrica \textbf{25 tipos distintos de ejes} en ciclos repetitivos de \textbf{4 semanas} (387 unidades/ciclo en el escenario base, distribuidas en 37 lotes semanales: 8 en S1, 10 en S2, 9 en S3 y 10 en S4). Cada estación física repite siempre el mismo patrón modular de tres bloques en FlexSim:
+\begin{center}
+    \texttt{Entrada\_*} \textit{(Separator)} $\longrightarrow$ \texttt{Máquina} \textit{(Processor)} $\longrightarrow$ \texttt{Salida\_*} \textit{(Combiner)}
+\end{center}
+El motivo es sencillo \notamano{(¡pregunta muy típica!)}: entre estaciones las piezas viajan \textbf{agrupadas en palés} (lotes completos), pero dentro de la máquina se mecanizan \textbf{de una en una}. Por eso hace falta un \texttt{Separator} delante para despaletizar y un \texttt{Combiner} detrás para volver a montar el lote antes de llevarlo a la siguiente estación.
+
+\figura[0.98\textwidth]{mapa_control_sistemas.pdf}{Esquema completo de los seis sistemas de control que conectan las fuentes, máquinas, triggers, tablas globales y el Excel final.}{fig:mapa_control}
+
+El modelo base prescinde de \textit{Calculated Tables} complejas y se apoya en \textbf{5 Global Tables}, \textbf{3 Time Tables}, \textbf{4 MTBF/MTTR} y \textbf{4 Dashboards nativos} (\texttt{Máquinas}, \texttt{Operarios}, \texttt{Flujo y colas} y \texttt{Producción y calidad}), resumidos en la Tabla~\ref{tab:global_tables}.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \arrayrulecolor{nbRule!90!black}
+    \begin{tabularx}{\textwidth}{@{}lclX@{}}
+        \toprule
+        \rowcolor{nbKraft!55}
+        {\letraMano\bfseries Tabla Global} & {\letraMano\bfseries Dim.} & {\letraMano\bfseries Rol} & {\letraMano\bfseries Qué guarda y qué objeto la consulta o rellena} \\
+        \midrule
+        \texttt{T\_Mecanizado} & $25\times 16$ & Entrada & Para cada tipo de eje (1--25): preparación, margen y tiempo de mecanizado (en segundos) de Torneado~1, Torneado~2, Taladrado, Fresado y Rectificado. Leída en \texttt{On Entry} de las 5 máquinas. \\
+        \texttt{Tamaño\_Lotes} & $25\times 4$ & Entrada & Unidades a producir de cada tipo en Semanas 1 a 4 (387 uds/ciclo). Leída en \texttt{Combiner\_Inicial} y en los 5 \texttt{Salida\_*} del modelo base. \\
+        \texttt{Operaciones} & $25\times 5$ & Entrada & Matriz binaria \texttt{0/1} con la ruta tecnológica (\texttt{Torneado1..Rectificado}). Leída en \texttt{Combiner\_Inicial}, \texttt{Torno1/2} y los \texttt{Salida\_*}. \\
+        \texttt{CalidadSemanal} & $4\times 4$ & Salida & Acumula por semana \texttt{Recibidas}, \texttt{Aptas} y \texttt{Rechazadas}. Actualizada en \texttt{Almacén\_Producto\_Terminado} (y en \texttt{Almacen\_Defectuosos} en Mejoras). \\
+        \texttt{TiemposMedidos} & $N\times 38$ & Salida & Registro pieza a pieza de las 38 métricas exportadas directamente a la hoja \texttt{t3\_tiempos} del Excel. \\
+        \bottomrule
+    \end{tabularx}
+    \vspace{5pt}
+    \caption{Las cinco Global Tables del modelo base y su papel en la simulación.}
+    \label{tab:global_tables}
+\end{table}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 1: Entradas, inicialización de etiquetas y armado del lote}
+
+\subsubsection{Fuentes de barras (\texttt{Fuente Barras S1..S4})}
+Hay cuatro fuentes independientes (una por semana del ciclo de 4 semanas), programadas con \textit{Arrival Schedule} repetitivo cada 4 semanas ($2\,419\,200\text{ s}$). Cada fuente lleva la etiqueta fija \texttt{current.semana} ($1, 2, 3$ o $4$) y ejecuta dos triggers:
+\begin{itemize}
+    \item \textbf{\texttt{On Creation} (\texttt{creationtrigger}):} asigna color visual según \texttt{item.tipo} (\textit{Set Color By Case}: tipos 1--4 con colores fijos y el resto desde la paleta automática) para distinguir lotes en el 3D.
+    \item \textbf{\texttt{On Exit} (\texttt{exittrigger}):} \subrayar{crea e inicializa a cero las 52 etiquetas de monitorización en cada eje} nada más nacer, evitando cualquier error de \textit{Label does not exist} cuando una pieza no pasa por alguna estación.
+\end{itemize}
+
+\begin{codigoFlex}[Fuente Barras S1..S4 -> On Exit (inicialización de labels en el eje)]
+item.semana = current.semana;
+item.ciclo  = Math.floor(Model.time / 2419200) + 1; // 2419200 s = 4 semanas
+item.tEntrada = Model.time;
+
+// Marcas de tiempo de entrada/salida de cada estación y máquina (inicializadas a 0)
+item.tSCI = 0;  item.tFin = 0;
+item.tET_f1 = 0; item.tEM_T1 = 0; item.tFP_T1 = 0; item.tSM_T1 = 0; item.tST_f1 = 0;
+item.tET_f2 = 0; item.tEM_T2 = 0; item.tFP_T2 = 0; item.tSM_T2 = 0; item.tST_f2 = 0;
+item.tETal = 0;  item.tEM_Tal = 0; item.tFP_Tal = 0; item.tSM_Tal = 0; item.tSTal = 0;
+item.tEFre = 0;  item.tEM_Fre = 0; item.tFP_Fre = 0; item.tSM_Fre = 0; item.tSFre = 0;
+item.tERec = 0;  item.tEM_Rec = 0; item.tFP_Rec = 0; item.tSM_Rec = 0; item.tSRec = 0;
+
+// Calidad, preparación, cambios de herramienta, carga/descarga y torno asignado
+item.defectuoso = 0; item.origenDefecto = "";
+item.prepT1 = 0; item.prepT2 = 0; item.prepTal = 0; item.prepFre = 0; item.prepRec = 0;
+item.tIniCambio = 0;
+item.cambioT1 = 0; item.cambioT2 = 0; item.cambioTal = 0; item.cambioFre = 0; item.cambioRec = 0;
+item.cargaT1 = 0; item.cargaT2 = 0; item.cargaTal = 0; item.cargaFre = 0; item.cargaRec = 0;
+item.descT1 = 0;  item.descT2 = 0;  item.descTal = 0;  item.descFre = 0;  item.descRec = 0;
+item.torno = 0;
+\end{codigoFlex}
+
+\subsubsection{Consolidación del lote inicial (\texttt{Combiner\_Inicial})}
+Recibe un palé vacío desde \texttt{Fuente\_pallets\_1} por su \textbf{puerto 1} y las barras desde \texttt{Almacen\_Inicial} por su \textbf{puerto 2}. Como cada tipo de eje y cada semana tiene un tamaño de lote distinto, modificamos dinámicamente la lista de componentes del \texttt{Combiner} al entrar la primera barra:
+
+\begin{codigoFlex}[Combiner\_Inicial -> On Entry, On Exit y Use Transport]
+// --- On Entry (cuando entra una barra por puerto 2) ---
+if (port == 2) {
+    int producto = item.tipo;
+    int semana   = item.semana;
+    int capacidad = Table("Tamaño_Lotes")[producto][semana];
+
+    // Ajusta el tamaño del palé en el nodo interno componentlist del Combiner
+    treenode componentlist = getvarnode(current, "componentlist");
+    treenode fromInputPort2 = first(componentlist);
+    treenode variableCap = first(fromInputPort2);
+    setnodenum(variableCap, capacidad);
+    setvarnum(current, "targetcomponentsum", capacidad);
+
+    // Calcula cuántas fases de torneado (1 o 2) requiere este lote
+    current.torneado1 = Table("Operaciones")[producto][1];
+    current.torneado2 = Table("Operaciones")[producto][2];
+    current.torneados = current.torneado1 + current.torneado2;
+}
+
+// --- On Exit (al salir el palé completo hacia Torno1 o Torno2) ---
+item.torneados = current.torneados; // 1 o 2 fases de torneado
+item.tSCI = Model.time;             // Fin de espera inicial / inicio Lead Time
+item.esVueltaFase2 = 0;             // Es primera entrada (no re-entrada)
+item.origen = 0;                    // Viene del Combiner_Inicial
+
+// --- Use Transport (transportdispatcher) ---
+return current.centerObjects[port]; // Puerto 1 -> Torneador_1; Puerto 2 -> Torneador_2
+\end{codigoFlex}
+
+\begin{importante}[¿Por qué \texttt{setnodenum} + \texttt{setvarnum("targetcomponentsum")}?]
+En FlexSim, cambiar solo el número en la tabla visual \texttt{componentlist} del \texttt{Combiner} no actualiza el objetivo de la pieza que ya está entrando. Actualizar también \texttt{targetcomponentsum} fuerza al \texttt{Combiner} a esperar \textbf{exactamente} \texttt{capacidad} barras del lote actual antes de soltar el palé.
+\end{importante}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 2: Re-entrada de Fase 2 y enrutamiento dinámico}
+
+Este es uno de los bloques que más suelen preguntar en defensa oral: ¿cómo hacemos para que \subrayar{un lote dé dos vueltas} en el torno sin que se cuele otro lote nuevo en medio?
+
+\subsubsection{Protección de entrada en los tornos (\texttt{Entrada\_Torno1/2})}
+Cada \texttt{Entrada\_Torno*} tiene dos puertos de entrada: \textbf{puerto 1} desde \texttt{Combiner\_Inicial} (lotes nuevos) y \textbf{puerto 2} desde \texttt{Salida\_Torno*} (lotes que vuelven para Fase~2).
+\begin{itemize}
+    \item \textbf{\texttt{On Reset}:} inicializa \texttt{current.torneados = 1;} para que al arrancar la simulación siempre acepte lotes nuevos por el puerto~1.
+    \item \textbf{\texttt{On Entry}:} copia \texttt{current.torneados = item.torneados;}. Si el lote que acaba de entrar necesita \textbf{2 fases}, esa etiqueta queda a \texttt{2}.
+    \item \textbf{\texttt{Pull / Receive From Port} (\textit{Port By Case}):} lee \texttt{current.torneados}: si vale \texttt{1}, solo admite el \textbf{puerto~1} (lote nuevo); si vale \texttt{2}, \textbf{bloquea lotes nuevos y solo escucha por el puerto~2} hasta que vuelva ese mismo lote para la Fase~2.
+    \item \textbf{\texttt{Conditional Transport} en todos los \texttt{Entrada\_*}:} si \texttt{port == 2} (eje suelto hacia la máquina) llama al operario (\texttt{centerObjects[1]}); si \texttt{port == 1} (palé vacío hacia \texttt{Salida\_Torno*} o \texttt{Sink\_pallets}), hace \texttt{moveobject} directo sin ocupar al operario.
+\end{itemize}
+
+\begin{importante}[¿Por qué es obligatoria la cola \texttt{Piezas\_salida\_Torno1/2}?]
+A diferencia de Taladradora, Fresadora y Rectificadora (que cogen un palé nuevo de \texttt{Fuente\_pallets\_2}), los tornos \textbf{reutilizan el mismo palé} que pasa de \texttt{Entrada\_Torno*} a \texttt{Salida\_Torno*}. Si el torno conectara directo a \texttt{Salida\_Torno*}, al entrar la 1.\textsuperscript{a} pieza en el torno el palé todavía no ha llegado a \texttt{Salida\_Torno*} y se produciría un \textbf{bloqueo mutuo (\textit{deadlock})}. La cola intermedia (\texttt{maxcontent = 35}) desacopla ambos bloques.
+\end{importante}
+
+\subsubsection{Decisión de ruta en \texttt{Salida\_Torno1/2}, \texttt{Salida\_Taladradora} y \texttt{Salida\_Fresadora}}
+En \texttt{On Entry} (cuando entra la 1.\textsuperscript{a} pieza por puerto~2), cada \texttt{Salida\_*} ajusta su capacidad de lote y consulta las columnas pendientes de la tabla \texttt{Operaciones}. Luego, su \texttt{Send To Port} envía el palé directamente a la primera operación activa (saltándose cualquier máquina con \texttt{0}):
+
+\begin{codigoFlex}[Salida\_Torno1/2 -> On Entry, Send To Port y Conditional Transport]
+// --- On Entry (port == 2: al recibir ejes desde Piezas_salida_Torno*) ---
+if (port == 2) {
+    int producto = item.tipo;  int semana = item.semana;
+    int capacidad = Table("Tamaño_Lotes")[producto][semana];
+    // (ajusta componentlist y targetcomponentsum = capacidad)
+    current.torneado1 = Table("Operaciones")[producto][1];
+    current.torneado2 = Table("Operaciones")[producto][2];
+    current.taladrado = Table("Operaciones")[producto][3];
+    current.fresado   = Table("Operaciones")[producto][4];
+    current.rectificado = Table("Operaciones")[producto][5];
+    current.lastoperation = item.lastoperation; // 1 tras Fase 1, 2 tras Fase 2
+}
+
+// --- Send To Port (puertos: 1=Entrada_Torno, 2=Tal, 3=Fre, 4=Rec, 5=Almacen_PT) ---
+if (current.torneado1 == 1 && current.torneado2 == 1 && current.lastoperation == 1) {
+    item.torneados = 1; // Al volver por pto 2, dejará el torno listo para un nuevo lote
+    return 1;           // Re-entrada a Fase 2
+}
+if (current.taladrado == 1)   return 2;
+if (current.fresado == 1)     return 3;
+if (current.rectificado == 1) return 4;
+if (current.torneado1 + current.torneado2 > 0
+    && current.lastoperation == (current.torneado1 + current.torneado2)
+    && current.taladrado == 0 && current.fresado == 0 && current.rectificado == 0) {
+    return 5; // Solo necesitaba torneado -> directo a Almacén_Producto_Terminado
+}
+return -1; // Seguridad: retiene si no cumple ninguna regla
+
+// --- Conditional Transport (transportdispatcher) ---
+// Puertos 2..5: traslada el operario. Puerto 1 (vuelta Fase 2): moveobject directo.
+if (port == 2 || port == 3 || port == 4 || port == 5) return current.centerObjects[1];
+else { moveobject(item, current.outObjects[port], port); }
+\end{codigoFlex}
+
+En \texttt{Salida\_Taladradora} y \texttt{Salida\_Fresadora} la lógica es idéntica y todavía más corta:
+\begin{itemize}
+    \item \texttt{Salida\_Taladradora -> Send To Port}: \texttt{if (current.fresado == 1) return 1;} \texttt{if (current.rectificado == 1) return 2;} \texttt{return 3;} \notamano{(3 = Almacén PT)}.
+    \item \texttt{Salida\_Fresadora -> Send To Port}: \texttt{if (current.rectificado == 1) return 1;} \texttt{return 2;} \notamano{(2 = Almacén PT)}.
+    \item \texttt{Salida\_Rectificadora}: siempre va por puerto~1 a \texttt{Almacén\_Producto\_Terminado}.
+\end{itemize}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 3: Setup único por lote, mecanizado y manipulación}
+
+\subsubsection{Lectura dinámica de tiempos en las 5 máquinas (\texttt{Processor})}
+Al entrar cada eje en una máquina (\texttt{On Entry}), esta lee su fila en \texttt{T\_Mecanizado} y guarda en etiquetas de la propia máquina el tiempo de mecanizado (\texttt{current.Mecanizado}, devuelto directamente por \texttt{Cycle Time}) y el rango de preparación (\texttt{prep\_min = prep - margen}, \texttt{prep\_max = prep + margen}).
+
+En los dos tornos (\texttt{Torno1} y \texttt{Torno2}), además, hay que distinguir si la pieza entra en \textbf{Fase~1} (columnas 2--4) o en \textbf{Fase~2} (columnas 5--7):
+
+\begin{codigoFlex}[Torno1/2 -> On Entry, Setup Time, On Process Finish y On Reset]
+// --- On Entry ---
+int tipo = item.tipo;  int lastoperation = item.lastoperation;
+int torneado1 = Table("Operaciones")[tipo][1];
+int torneado2 = Table("Operaciones")[tipo][2];
+if (torneado1 == 1 && lastoperation == 0) { // Fase 1
+    double prep = Table("T_Mecanizado")[tipo][2];
+    double marg = Table("T_Mecanizado")[tipo][3];
+    current.Mecanizado = Table("T_Mecanizado")[tipo][4];
+    current.prep_min = prep - marg;  current.prep_max = prep + marg;
+    item.faseActualTorno = 1;  item.tEM_T1 = Model.time;
+} else if ((torneado1 == 0 && torneado2 == 1) || lastoperation == 1) { // Fase 2
+    double prep = Table("T_Mecanizado")[tipo][5];
+    double marg = Table("T_Mecanizado")[tipo][6];
+    current.Mecanizado = Table("T_Mecanizado")[tipo][7];
+    current.prep_min = prep - marg;  current.prep_max = prep + marg;
+    item.faseActualTorno = 2;  item.tEM_T2 = Model.time;
+}
+item.torno = 1; // (en Torno2 es item.torno = 2)
+
+// --- Setup Time (SOLO prepara la 1ª pieza de cada lote/fase) ---
+int semana = item.semana;  int tipo = item.tipo;  int fase = item.lastoperation;
+if (current.semanaPreparada == semana && current.tipoPreparado == tipo
+    && current.fasePreparada == fase) {
+    return 0; // Mismo lote -> sin nueva preparación
+}
+current.semanaPreparada = semana;  current.tipoPreparado = tipo;
+current.fasePreparada   = fase;
+double prep = uniform(current.prep_min, current.prep_max, getstream(current));
+if (item.faseActualTorno == 1) item.prepT1 = prep; else item.prepT2 = prep;
+return prep;
+
+// --- On Process Finish ---
+if (item.faseActualTorno == 1) item.tFP_T1 = Model.time; else item.tFP_T2 = Model.time;
+
+// --- On Reset (borra la memoria del último lote preparado) ---
+current.semanaPreparada = -1; current.tipoPreparado = -1;
+current.fasePreparada = -1;   current.labels.assert("numRecambios", 0).value = 0;
+\end{codigoFlex}
+
+En \texttt{Taladradora} (cols.~8--10), \texttt{Fresadora} (cols.~11--13) y \texttt{Rectificadora} (cols.~14--16) el código es exactamente el mismo pero sin la bifurcación Fase~1/Fase~2.
+
+\subsubsection{Tiempos de carga y descarga en los Operarios (\texttt{Load Time} / \texttt{Unload Time})}
+Los cinco operarios del base (\texttt{Torneador\_1}, \texttt{Torneador\_2}, \texttt{Taladrador}, \texttt{Fresador}, \texttt{Rectificador}) comparten el mismo código en \texttt{Load Time} y \texttt{Unload Time}, diferenciando si manipulan un \textbf{palé} (\texttt{item.subnodes.length}\texttt{ > 0}) o un \textbf{eje suelto}:
+\begin{itemize}
+    \item \textbf{Palé completo:} \texttt{Load = uniform(15, 25) s} (recoger palé) y \texttt{Unload = uniform(10, 20) s} (depositar palé).
+    \item \textbf{Eje individual:} \texttt{uniform(5, 10) s} tanto al cargar como al descargar. ¡Atención al detalle semántico de FlexSim \notamano{(trampa clásica)}!:
+    \begin{itemize}
+        \item Cuando el operario hace \textbf{Load} sobre una máquina (\texttt{station.name == "Torno1"}...), está \textbf{sacando la pieza de la máquina}, por eso suma el tiempo a \texttt{item.descT1..descRec}.
+        \item Cuando el operario hace \textbf{Unload} sobre una máquina, está \textbf{metiendo la pieza en la máquina}, por eso suma el tiempo a \texttt{item.cargaT1..cargaRec}.
+    \end{itemize}
+\end{itemize}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 4: Desgaste de herramientas (MTBF/MTTR) y calendarios}
+
+El modelo incluye \textbf{3 Time Tables} (\texttt{Horario\_Operarios} y \texttt{Horario\_Maquinas}: L--V, 8:00--12:00 y 14:00--18:00; y \texttt{Mantenimiento\_Programado}: 50~h/año fuera de turno) y \textbf{4 objetos MTBF/MTTR} (\texttt{Cambio\_\allowbreak Herramientas\_\allowbreak Tornos}, \texttt{Fresado}, \texttt{Taladrado} y \texttt{Muela\_Rectificado}) configurados por tiempo de procesado acumulado (vida 20, 35, 80 y 240~min; cambio 2,17, 2,67, 1,17 y 3,00~min).
+
+Para imputar con precisión cada recambio a la pieza que estaba dentro de la máquina cuando saltó el desgaste, los cuatro MTBF llevan dos triggers personalizados:
+
+\begin{codigoFlex}[MTBF/MTTR -> Down Trigger y Up Trigger (ej. Tornos)]
+// --- Down Trigger (al saltar el recambio) ---
+Object maquina = param(1);
+maquina.labels.assert("numRecambios", 0).value += 1;
+if (maquina.subnodes.length > 0) {
+    Object pieza = maquina.first; // Pieza actualmente en máquina
+    pieza.tIniCambio = Model.time;
+}
+
+// --- Up Trigger (al terminar el recambio y reanudar) ---
+Object maquina = param(1);
+if (maquina.subnodes.length > 0) {
+    Object pieza = maquina.first;
+    double dur = tLab(Model.time) - tLab(pieza.tIniCambio); // Solo segundos laborables!
+    if (pieza.faseActualTorno == 1) pieza.cambioT1 = pieza.cambioT1 + dur;
+    else pieza.cambioT2 = pieza.cambioT2 + dur;
+}
+\end{codigoFlex}
+
+\begin{importante}[¿Por qué \texttt{tLab(Model.time) - tLab(pieza.tIniCambio)}?]
+Si un cambio de herramienta empieza a las 17:59 y termina a las 08:01 del día siguiente, restar \texttt{Model.time} daría 14 horas de cambio de herramienta. Al pasar ambos instantes por \texttt{tLab()}, se descuentan las horas no laborables y se registran exactamente los 2 minutos reales.
+\end{importante}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 5: Trazabilidad en etiquetas y reloj laborable \texttt{tLab(t)}}
+
+\subsubsection{Traspaso de tiempos entre palé y ejes (patrón \texttt{Salida} $\to$ \texttt{Entrada})}
+Cuando los ejes viajan dentro de un palé, solo el palé dispara los eventos de entrada/salida. Para no perder esos tiempos y pegarlos en las etiquetas de cada eje (estilo clase):
+\begin{enumerate}
+    \item En \texttt{Salida\_* -> On Exit}, el palé se marca su hora de salida (\texttt{tST\_f1}, \texttt{tST\_f2}, \texttt{tSTal}, \texttt{tSFre}, \texttt{tSRec}) y un código numérico \texttt{item.origen} (\texttt{0}=Combiner\_Inicial, \texttt{1}=Torno, \texttt{2}=Taladradora, \texttt{3}=Fresadora, \texttt{4}=Rectificadora) — y en los tornos \texttt{item.esVueltaFase2} (\texttt{1} si vuelve por puerto~1, \texttt{0} si sale definitivo).
+    \item En \texttt{Entrada\_* -> On Entry}, el \texttt{Separator} lee \texttt{item.origen} (o \texttt{esVueltaFase2}) y copia los tiempos del palé en etiquetas temporales del propio \texttt{Separator}.
+    \item En \texttt{Entrada\_* -> On Exit} (\texttt{if (port == 2)}), conforme sale cada eje individual hacia la máquina, el \texttt{Separator} le pega esas marcas en el propio eje.
+\end{enumerate}
+
+\subsubsection{El User Command \texttt{tLab(t)} explicado línea a línea}
+Es el corazón matemático de toda la medición de tiempos. Convierte cualquier instante $t$ del reloj de simulación (en segundos desde el lunes a las 08:00) en \textbf{segundos laborables reales acumulados}:
+
+\begin{codigoFlex}[Tools/UserCommands -> tLab(num t)]
+double t = param(1);
+double a = t + 28800;             // Desplaza t=0 a las 08:00 (8*3600 = 28800 s)
+int semana = Math.floor(a / 604800); // 604800 s = 7 días completos
+double r = a - semana * 604800;      // Segundos transcurridos dentro de la semana
+int dia = Math.floor(r / 86400);     // 0=Lunes .. 4=Viernes, 5=Sáb, 6=Dom
+double s = r - dia * 86400;          // Hora del día en segundos desde las 00:00
+double w = 0;
+if (dia < 5) {                       // Solo cuenta lunes a viernes
+    w = Math.max(0, Math.min(s, 43200) - 28800)  // Turno mañana: 08:00-12:00 (4 h)
+      + Math.max(0, Math.min(s, 64800) - 50400); // Turno tarde:  14:00-18:00 (4 h)
+}
+return semana * 144000 + Math.min(dia, 5) * 28800 + w;
+// 144000 s = 40 h/semana laborables | 28800 s = 8 h/día laborables
+\end{codigoFlex}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control 6: Calidad, volcado de 38 columnas y expedición semanal}
+
+\subsubsection{Sorteo de defectos en \texttt{On Exit} de las 5 máquinas}
+Al salir cada eje de una máquina, se marca su hora de salida (\texttt{item.tSM\_*}), se incrementa \texttt{item.lastoperation += 1} y se sortea si resulta defectuoso según la probabilidad del enunciado:
+\begin{itemize}
+    \item \textbf{Torno1 / Torno2:} solo al acabar la \textbf{última fase de torneado} (\texttt{if (item.lastoperation == fasesTorno)}), sortea \texttt{duniform(1, 25, getstream(current)) == 1} (4\,\%).
+    \item \textbf{Taladradora:} \texttt{duniform(1, 200) == 1} (0,5\,\%). \quad \textbf{Fresadora:} \texttt{duniform(1, 30) == 1} (3,33\,\%). \quad \textbf{Rectificadora:} \texttt{duniform(1, 20) == 1} (5\,\%).
+\end{itemize}
+La condición \texttt{\&\& item.defectuoso == 0} garantiza que si una pieza ya venía defectuosa de una máquina anterior, conserva su \texttt{origenDefecto} original y no se sobreescribe.
+
+\subsubsection{Registro de datos y despacho semanal en \texttt{Almacén\_Producto\_Terminado}}
+\begin{itemize}
+    \item \textbf{\texttt{Send To Port}:} devuelve \texttt{-1} para \textbf{retener los palés} dentro del almacén hasta que esté lista toda la semana.
+    \item \textbf{\texttt{On Entry}:} etiqueta \texttt{pallet.semana}, envía un mensaje diferido \texttt{senddelayedmessage(current, 0.001, current, pallet.semana)} para que primero termine la entrada del palé, recorre todos los ejes del palé volcando una fila nueva de \textbf{38 columnas} en \texttt{TiemposMedidos}, y actualiza \texttt{CalidadSemanal} (\texttt{Recibidas}, \texttt{Aptas}, \texttt{Rechazadas}).
+    \item \textbf{\texttt{On Message}:} comprueba cuántos palés de esa semana hay esperando y los compara con \texttt{Array esperados = [8, 10, 9, 10]}. Cuando coinciden, libera toda la semana hacia el \texttt{Sink} mediante \texttt{releaseitem(pallet, 1)}.
+\end{itemize}
+
+\begin{formula}[Fórmula de espera de recogida en máquina (columnas 20--24 de \texttt{TiemposMedidos})]
+\[
+    \text{EsperaRecogida}_{m} = \frac{\text{tLab}(t_{\text{SM},m}) - \text{tLab}(t_{\text{FP},m})}{60} - \frac{\text{desc}_m}{60}
+\]
+donde $t_{\text{FP}}$ es el fin de procesado (\texttt{On Process Finish}), $t_{\text{SM}}$ la salida real de la máquina (\texttt{On Exit}) y $\text{desc}_m$ el tiempo de descarga del operario (\texttt{Load Time}). Restar $\text{desc}_m$ aísla exactamente el tiempo que la máquina estuvo \textbf{bloqueada esperando a que llegara el operario}.
+\end{formula}
+
+% =========================================================
+% CAPÍTULO 2: MODELO DE MEJORAS (SIF-M1-E2-T3-mejoras.fsm)
+% =========================================================
+\clearpage
+\section{Modelo de Mejoras (\texttt{SIF-M1-E2-T3-mejoras.fsm}) — Cambios y lógica}
+
+El modelo base cumple el 100\,\% de plazos, pero sufre dos problemas graves: una \subrayar{inactividad del 66\,\% del coste total} (ocupación media de máquinas del 20\,\% y de los 5 operarios del 22\,\%) y un \subrayar{9\,\% de piezas defectuosas} que siguen mecanizándose hasta el final y reducen la demanda servida al 91,5\,\%.
+
+El modelo de mejoras introduce \textbf{tres sistemas de mejora coordinados} manteniendo intacto el código de procesado y sorteo de las cinco máquinas:
+\begin{enumerate}
+    \item \textbf{Consolidación de 5 a 2 operarios polivalentes} con prioridades numéricas y bloqueo de lote por puertos~\texttt{S} (sin \texttt{Model.find} ni \texttt{assert}).
+    \item \textbf{Retirada inmediata de piezas defectuosas} al salir de cada estación hacia \texttt{Almacen\_Defectuosos} $\to$ \texttt{Sink\_Defectuosos}, con control dinámico \texttt{item.tamLote} y tabla \texttt{DefectuosasTipoSemana}.
+    \item \textbf{Reposición de mermas en \texttt{Tamaño\_Lotes}} ($387 \to 442$ unidades/ciclo, $+55$ uds) para elevar la demanda servida del 91,5\,\% al \textbf{97,8\,\%}.
+\end{enumerate}
+
+\begin{importante}[¿Por qué mantuvimos los 2 tornos y no quitamos \texttt{Torno2}?]
+Probamos el escenario con 1 solo torno y 2 operarios. Aunque la carga media cabía, en la \textbf{Semana~2} (pico de 113 ejes + reposición) el torno se convertía en cuello de botella y los últimos lotes no salían dentro de plazo. Mantener \texttt{Torno1} y \texttt{Torno2} garantiza \textbf{100\,\% de entregas en plazo} en los 10 ciclos simulados (40 semanas) con un ahorro igualmente masivo ($-$31\,\%).
+\end{importante}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control de Mejora 1: Operarios polivalentes, prioridades y bloqueo por puertos \texttt{S}}
+
+\subsubsection{Reparto de máquinas respetando la vigilancia continua}
+El enunciado exige vigilancia del proceso mientras mecaniza cada máquina (\texttt{useoperators = 1}), por lo que \textbf{2 operarios es el mínimo físico viable} (la suma de tiempos ocupados supera las 160~h de un solo técnico). Los cinco operarios del base desaparecen y se sustituyen por dos polivalentes equilibrados:
+\begin{itemize}
+    \item \textbf{\texttt{OperarioA} (61\,\% ocupación):} atiende \texttt{Torno1} y \texttt{Fresadora} (y carga de \texttt{Combiner\_Inicial} hacia \texttt{Torno1}).
+    \item \textbf{\texttt{OperarioB} (62\,\% ocupación):} atiende \texttt{Torno2}, \texttt{Taladradora} y \texttt{Rectificadora}, además de la carga desde \texttt{Combiner\_Inicial} hacia \texttt{Torno2}.
+\end{itemize}
+Ambos conservan exactamente los mismos triggers \texttt{Load Time} y \texttt{Unload Time} del modelo base.
+
+\subsubsection{Doble capa de control: prioridades numéricas + bloqueo de lote}
+Al compartir un mismo operario varias máquinas, ocurría un problema típico: el operario procesaba una pieza en Fresadora, saltaba al Torno, volvía a Fresadora... dejando lotes a medias y multiplicando desplazamientos. Se resolvió con \textbf{dos capas complementarias}:
+
+\begin{enumerate}
+    \item \textbf{Prioridades de transporte (\texttt{transportpriority}) en orden inverso al flujo} (para vaciar antes lo que está más cerca de terminar):
+    \begin{itemize}
+        \item \texttt{OperarioA}: \texttt{Salida\_Fresadora (40)} $>$ \texttt{Fresadora (35)} $>$ \texttt{Entrada\_Fresadora (32)} $>$ \texttt{Salida\_Torno1 (25)} $>$ \texttt{Torno1 (22)} $>$ \texttt{Entrada\_Torno1 (20)} $>$ \texttt{Combiner\_Inicial (10)}.
+        \item \texttt{OperarioB}: \texttt{Salida\_Rectificadora (40)} $>$ \texttt{Rectificadora (38)} $>$ \texttt{Entrada\_Rectificadora (36)} $>$ \texttt{Salida\_Taladradora (30)} $>$ \texttt{Taladradora (28)} $>$ \texttt{Entrada\_Taladradora (26)} $>$ \texttt{Salida\_Torno2 (20)} $>$ \texttt{Torno2 (18)} $>$ \texttt{Entrada\_Torno2 (16)} $>$ \texttt{Combiner\_Inicial (10)}.
+    \end{itemize}
+    \item \textbf{Bloqueo estricto de lote por puertos centrales \texttt{S} (\texttt{loteActivo} + \texttt{closeoutput}/\texttt{openoutput}):} cuando entra un palé en una máquina de mayor prioridad, cierra la salida del \texttt{Separator} de las máquinas de menor prioridad del mismo operario hasta que ese lote completo abandona su \texttt{Salida\_*}.
+\end{enumerate}
+
+Para evitar el uso de \texttt{Model.find(...)} y \texttt{.labels.assert(...)}, todas las referencias entre objetos se hacen mediante \textbf{puertos centrales (\texttt{S})} y etiquetas persistentes \texttt{loteActivo = 0} (reiniciadas en \texttt{On Reset}). La Tabla~\ref{tab:puertos_s} resume el mapa exacto de puertos~\texttt{S} del modelo final.
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \arrayrulecolor{nbRule!90!black}
+    \begin{tabularx}{\textwidth}{@{}lXXXXX@{}}
+        \toprule
+        \rowcolor{nbKraft!55}
+        {\letraMano\bfseries Objeto} & {\letraMano\bfseries \texttt{center[1]}} & {\letraMano\bfseries \texttt{center[2]}} & {\letraMano\bfseries \texttt{center[3]}} & {\letraMano\bfseries \texttt{center[4]}} & {\letraMano\bfseries \texttt{center[5]}} \\
+        \midrule
+        \texttt{Combiner\_Inicial} & OperarioA & OperarioB & --- & --- & --- \\
+        \texttt{Salida\_Torno1} & OperarioA & Alm.\_Def. & --- & --- & --- \\
+        \texttt{Salida\_Torno2} & OperarioB & Alm.\_Def. & --- & --- & --- \\
+        \texttt{Entrada\_Fresadora} & OperarioA & Entrada\_T1 & Salida\_Fre & --- & --- \\
+        \texttt{Salida\_Fresadora} & OperarioA & Alm.\_Def. & Entrada\_Fre & Entrada\_T1 & --- \\
+        \texttt{Entrada\_Taladradora} & OperarioB & Entrada\_Rec & Entrada\_T2 & Salida\_Rec & Salida\_Tal \\
+        \texttt{Salida\_Taladradora} & OperarioB & Alm.\_Def. & Entrada\_Tal & Entrada\_Rec & Entrada\_T2 \\
+        \texttt{Entrada\_Rectificadora} & OperarioB & Entrada\_Tal & Entrada\_T2 & Salida\_Rec & Salida\_Tal \\
+        \texttt{Salida\_Rectificadora} & OperarioB & Alm.\_Def. & Entrada\_Rec & Entrada\_Tal & Entrada\_T2 \\
+        \texttt{Almacén\_PT} & Alm.\_Def. & --- & --- & --- & --- \\
+        \bottomrule
+    \end{tabularx}
+    \vspace{5pt}
+    \caption{Mapa completo de conexiones por puerto central (\texttt{S}) en \texttt{SIF-M1-E2-T3-mejoras.fsm}. El puerto~1 es siempre el operario asignado (salvo en \texttt{Almacén\_PT}).}
+    \label{tab:puertos_s}
+\end{table}
+
+\begin{codigoFlex}[Bloqueo y desbloqueo de lotes por puertos S (OperarioA y OperarioB)]
+// === OPERARIO A: Fresadora > Torno1 ===
+// Entrada_Fresadora -> On Entry
+current.loteActivo = 1;
+closeoutput(current.centerObjects[2]); // Cierra salida de Entrada_Torno1
+
+// Salida_Fresadora -> On Exit (tras despachar el lote completo)
+current.centerObjects[3].loteActivo = 0; // Entrada_Fresadora.loteActivo = 0
+openoutput(current.centerObjects[4]);    // Reabre Entrada_Torno1
+
+// === OPERARIO B: Rectificadora > Taladradora > Torno2 ===
+// Entrada_Rectificadora -> On Entry
+current.loteActivo = 1;
+closeoutput(current.centerObjects[2]); // Cierra Entrada_Taladradora
+closeoutput(current.centerObjects[3]); // Cierra Entrada_Torno2
+
+// Entrada_Taladradora -> On Entry
+current.loteActivo = 1;
+closeoutput(current.centerObjects[3]); // Cierra Entrada_Torno2
+if (current.centerObjects[2].loteActivo == 1) { // Si Rectificadora está ocupada
+    closeoutput(current);                       // se autocierra hasta que acabe Rec
+}
+
+// Salida_Taladradora -> On Exit
+current.centerObjects[3].loteActivo = 0; // Entrada_Taladradora.loteActivo = 0
+if (current.centerObjects[4].loteActivo == 0) { // Solo reabre T2 si Rec está libre
+    openoutput(current.centerObjects[5]);       // Reabre Entrada_Torno2
+}
+
+// Salida_Rectificadora -> On Exit
+current.centerObjects[3].loteActivo = 0; // Entrada_Rectificadora.loteActivo = 0
+Object eTal = current.centerObjects[4];
+openoutput(eTal);                        // Siempre reabre Taladradora
+if (eTal.loteActivo == 0) {              // Y si Taladradora no tiene lote activo...
+    openoutput(current.centerObjects[5]);// ...reabre también Entrada_Torno2
+}
+\end{codigoFlex}
+
+En los tres \texttt{Separator} con prioridad (\texttt{Entrada\_Fresadora}, \texttt{Entrada\_Taladradora}, \texttt{Entrada\_Rectificadora}) se añade además \texttt{On Reset}: \texttt{current.loteActivo = 0;} para que nunca quede un bloqueo residual al reiniciar el modelo.
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control de Mejora 2: Descarte inmediato de piezas defectuosas}
+
+\subsubsection{El problema del tamaño real del palé y la etiqueta \texttt{item.tamLote}}
+En el modelo base, cada \texttt{Salida\_*} leía su capacidad en \texttt{Table("Tamaño\_Lotes")[producto][semana]}. Pero si en Mejoras sacamos una pieza defectuosa al salir del torno (por ejemplo, un lote de 10 baja a 9 piezas), cuando ese palé llegue a Fresadora \textbf{solo traerá 9 piezas}; si \texttt{Salida\_Fresadora} esperara 10, se bloquearía para siempre.
+
+La solución adoptada es \subrayar{limpia, local y resistente a lotes en paralelo}:
+\begin{itemize}
+    \item En las 5 \texttt{Entrada\_* -> On Entry}, antes de despaletizar, se cuenta cuántas piezas trae realmente ese palé y se graba la etiqueta \texttt{tamLote} \textbf{en cada eje individual}:
+\end{itemize}
+
+\begin{codigoFlex}[Entrada\_* -> On Entry y Salida\_* -> On Entry (sincronización de tamaño real)]
+// En las 5 Entrada_* -> On Entry:
+int nPiezas = item.subnodes.length;
+for (int k = 1; k <= nPiezas; k++) {
+    item.subnodes[k].tamLote = nPiezas;
+}
+
+// En las 5 Salida_* -> On Entry (ÚNICA línea cambiada respecto al modelo base):
+int capacidad = item.tamLote; // Antes: Table("Tamaño_Lotes")[producto][semana]
+\end{codigoFlex}
+
+\begin{ejemplo}[¿Por qué guardar \texttt{tamLote} en cada eje y no en \texttt{Entrada\_*}?]
+Con dos tornos trabajando en paralelo puede llegar un segundo palé (ej.\ de 12 piezas) a \texttt{Entrada\_Fresadora} antes de que \texttt{Salida\_Fresadora} termine de reunir el lote anterior (de 9 piezas). Si \texttt{tamLote} viviera en \texttt{Entrada\_Fresadora}, el segundo lote sobrescribiría el valor de 9 por 12 y atascaría el \texttt{Combiner}. Al pegarlo \textbf{en cada eje}, cada pieza lleva su propio tamaño de lote y es imposible que se pisen.
+\end{ejemplo}
+
+\subsubsection{Retirada del palé en \texttt{Salida\_* -> On Exit} y gestión de \texttt{Almacen\_Defectuosos}}
+Respetando el sorteo \texttt{duniform} original de las 5 máquinas, la retirada ocurre al salir el palé montado de cada \texttt{Salida\_*} (en los tornos, solo dentro del \texttt{else}, es decir, al terminar la fase definitiva de torneado):
+
+\begin{codigoFlex}[Salida\_* -> On Exit (bucle inverso de retirada por puerto S)]
+Object almDef = current.centerObjects[2]; // Puerto S -> Almacen_Defectuosos
+for (int i = item.subnodes.length; i >= 1; i--) {
+    Object eje = item.subnodes[i];
+    if (eje.defectuoso == 1) {
+        moveobject(eje, almDef); // Saca el eje del palé al almacén de defectuosos
+    }
+}
+\end{codigoFlex}
+
+\begin{importante}[Pregunta segura de programación: ¿por qué el \texttt{for} va de atrás hacia adelante (\texttt{i--})?]
+En FlexSim, \texttt{moveobject(eje, almDef)} extrae el subnodo del palé y \textbf{renumera inmediatamente} los subnodos restantes hacia abajo. Si recorriéramos el bucle hacia adelante (\texttt{i++}), al borrar el elemento~2 el antiguo~3 pasaría a ser el~2 y el bucle saltaría al~3 sin revisarlo. Recorrer de \texttt{length} hasta \texttt{1} evita saltarse ninguna pieza defectuosa.
+\end{importante}
+
+Los ejes retirados entran en la nueva cola \texttt{Almacen\_Defectuosos} (sin cambiar su color original), que dispone de 4 triggers nuevos:
+\begin{itemize}
+    \item \textbf{\texttt{On Entry}:} fija \texttt{eje.tFin = Model.time}, añade su fila completa de 38 columnas a \texttt{TiemposMedidos} (con \texttt{Defectuoso = 1} y \texttt{OrigenDefecto} para contabilizar su coste real hasta la máquina donde falló), suma $+1$ en \texttt{CalidadSemanal} (recibidas y rechazadas) y actualiza la nueva tabla global \texttt{DefectuosasTipoSemana[eje.tipo][semanaPedido] += 1}.
+    \item \textbf{\texttt{Send To Port}:} devuelve \texttt{-1} (retiene las defectuosas hasta fin de semana).
+    \item \textbf{\texttt{On Message}:} cuando \texttt{Almacén\_Producto\_Terminado} despacha una semana completa, ejecuta la línea nueva \texttt{sendmessage(current.centerObjects[1], current, semana);} hacia \texttt{Almacen\_Defectuosos}, que recoge todos los ejes con \texttt{eje.semana == semana} y los libera hacia \texttt{Sink\_Defectuosos} con \texttt{releaseitem(aEnviar[i], 1)}.
+    \item \textbf{\texttt{On Reset}:} pone a cero todas las celdas de \texttt{DefectuosasTipoSemana (25×4)}.
+\end{itemize}
+
+% ---------------------------------------------------------
+\subsection{Sistema de Control de Mejora 3: Reposición de mermas en \texttt{Tamaño\_Lotes}}
+
+Al retirar las defectuosas en cada estación, evitamos mecanizado inútil aguas abajo, pero si solo lanzáramos 387 unidades acabaríamos entregando igualmente $\sim 354$ aptas (91,5\,\% de la demanda). Por ello se ajustó la tabla \texttt{Tamaño\_Lotes} de \textbf{387 a 442 unidades por ciclo} ($+55$ piezas de colchón, $+$14,2\,\%), lo que eleva las aptas entregadas a \textbf{378,4 de 387} (\textbf{97,8\,\% de demanda servida}, $+6{,}3$ puntos) cumpliendo el \textbf{100\,\% de plazos}.
+
+% =========================================================
+% CAPÍTULO 3: EL EXCEL DE TIEMPOS Y COSTES
+% =========================================================
+\clearpage
+\section{El Excel de Tiempos y Costes (\texttt{SIF-M1-E2-T3-excel.xlsx})}
+
+Todo el análisis cuantitativo se realiza sobre una \subrayar{simulación continua de 40 semanas = 10 ciclos} de 4 semanas ($1\,600\text{ h}$ laborables). Expresarlo por ciclo de 4 semanas permite comparar directamente frente a la demanda periódica de 387 ejes y calcular \textbf{medias e intervalos de confianza al 95\,\%}. El libro se organiza en tres hojas encadenadas:
+\begin{center}
+    \texttt{t3\_tiempos} \textit{(4\,420 filas $\times$ 38 cols)} $\longrightarrow$ \texttt{Tiempos Totales} \textit{(8 bloques)} $\longrightarrow$ \texttt{Costes} \textit{(5 tablas)}
+\end{center}
+
+\subsection{Hoja 1 (\texttt{t3\_tiempos}): Qué significa cada una de las 38 columnas}
+
+Es el volcado bruto de la tabla global \texttt{TiemposMedidos} de FlexSim (en Mejoras: 4\,420 filas = 442 piezas/ciclo $\times$ 10 ciclos). Para recordarlas sin esfuerzo en la entrevista, se agrupan en \textbf{7 bloques lógicos} (Tabla~\ref{tab:cols_excel}):
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \arrayrulecolor{nbRule!90!black}
+    \begin{tabularx}{\textwidth}{@{}cllX@{}}
+        \toprule
+        \rowcolor{nbKraft!55}
+        {\letraMano\bfseries Cols.} & {\letraMano\bfseries Letras} & {\letraMano\bfseries Familia} & {\letraMano\bfseries Significado exacto y unidad} \\
+        \midrule
+        1--5 & A--E & Identidad y QA & \texttt{IdPieza}, \texttt{Semana} (1--4), \texttt{TipoEje} (1--25), \texttt{Defectuoso} (0/1), \texttt{OrigenDefecto} (nombre de máquina). \\
+        6, 12 & F, L & Flujo total & \texttt{T\_Total\_min} (laborable con \texttt{tLab}, desde \texttt{tSCI} a \texttt{tFin}) y \texttt{T\_Total\_cal\_min} (reloj calendario). \\
+        7--11 & G--K & Tiempo en máq. & \texttt{T\_Torno1..Rectificado\_min}: desde entrada a máquina (\texttt{tEM}) hasta fin de proceso (\texttt{tFP}), con \texttt{tLab}. Incluye setup + mec. + cambios. \\
+        13--14 & M--N & Espera inicial & Tiempo desde creación (\texttt{tEntrada}) hasta salida de \texttt{Combiner\_Inicial} (\texttt{tSCI}), en tiempo laborable y calendario. \\
+        15--19 & O--S & Preparación & \texttt{Prep\_Torno1..Rectificado\_min}: tiempo de setup (solo $>0$ en la 1.\textsuperscript{a} pieza de cada lote/fase). \\
+        20--24 & T--X & Espera recogida & Tiempo bloqueada la máquina tras \texttt{tFP} esperando al operario, descontando \texttt{desc}. \\
+        25--29 & Y--AC & Cambios herr. & \texttt{CambioTorno1..Rectificado\_min}: duración laborable real de recambios MTBF sufridos por esa pieza. \\
+        30--34 & AD--AH & Manipulación & \texttt{Manip\_*\_min}: suma de carga + descarga individual de esa pieza en cada estación. \\
+        35--38 & AI--AL & Agrupación & \texttt{Torno} (1 o 2), \texttt{Lote} (\texttt{ciclo*1000+sem*100+tipo}), \texttt{Ciclo} (1--10) y \texttt{SemanaFin} (1--40). \\
+        \bottomrule
+    \end{tabularx}
+    \vspace{5pt}
+    \caption{Estructura de las 38 columnas exportadas desde FlexSim a la hoja \texttt{t3\_tiempos}.}
+    \label{tab:cols_excel}
+\end{table}
+
+% ---------------------------------------------------------
+\subsection{Hoja 2 (\texttt{Tiempos Totales}): Los 8 bloques y sus fórmulas clave}
+
+\begin{enumerate}
+    \item \textbf{Parámetros y Bloque 1 (Datos de entrada):} lee el número de ciclos mediante la fórmula \texttt{=MAX(t3\_tiempos!\$AK:\$AK)*4} ($40\text{ sem} = 1\,600\text{ h}$) y recoge las tablas del enunciado (incluyendo la hipótesis explícita de \textbf{3~min para el cambio de muela}, dato no facilitado en el enunciado).
+    \item \textbf{Bloque 2 — Tiempo de ciclo teórico por pieza (media 24,68~min; 19,87~min mec.\ puro):} para cada tipo y operación activa calcula:
+    \begin{formula}[Tiempo de ciclo teórico por operación y pieza]
+    \[
+        T_{\text{ciclo, op}} = \frac{\text{Prep} \times N_{\text{lotes}}}{N_{\text{piezas}}} + T_{\text{mec}} + \frac{2 \times 7{,}5\text{ s}}{60} + T_{\text{mec}} \cdot \frac{T_{\text{cambio}}}{\text{Vida}_{\text{herr}}}
+    \]
+    \end{formula}
+    Es decir: preparación prorrateada + mecanizado + carga/descarga media ($15\text{ s}$) + cambio de herramienta prorrateado. La media global se pondera solo sobre las piezas que pasan por cada operación mediante \texttt{SUMPRODUCT}.
+    \item \textbf{Bloque 3 — Tiempo de ciclo medido en simulación (media 25,88~min):} suma el tiempo medido en máquina y la manipulación con \texttt{AVERAGEIFS} (\texttt{cols.~G--K + AD--AH}). La diferencia de \textbf{+1,20~min} frente al teórico (en Mejoras) se debe a la espera puntual cuando el operario compartido está acabando otra tarea.
+    \item \textbf{Bloque 4 — Tiempo de flujo del lote:} usa fórmulas matriciales sobre el código único \texttt{Lote} (\texttt{col.~AJ}) para medir media, mínimo, máximo y desviación típica desde \texttt{Combiner\_Inicial} hasta \texttt{Almacén\_PT}: pasa de \textbf{5,2~h} (máx.\ 9,6~h) en Base a \textbf{7,83~h} (máx.\ 15,82~h) en Mejora por la espera al compartir operario.
+    \item \textbf{Bloque 5 — Producción, calidad y demanda servida:} cuenta terminadas y aptas con \texttt{COUNTIFS} y desglosa defectos por máquina con \texttt{COUNTIF(E:E, "Torno*")} etc. \subrayar{Regla rigurosa de entregas}: en cada lote (tipo, semana, ciclo) solo contamos $\min(\text{aptas}_{\text{lote}}, \text{demanda}_{\text{lote}})$ para que un exceso de aptas de un lote \textbf{nunca tape} la falta en otro lote distinto. Con ello, la demanda servida sube de \textbf{91,5\,\%} (Base) a \textbf{97,8\,\%} (Mejora: 378,4 entregadas de 387 pedidas, 100\,\% dentro de plazo).
+    \item \textbf{Bloque 6 — Uso de las 5 máquinas:} separa \texttt{Torno 1} y \texttt{Torno 2} filtrando por \texttt{col.~AI} (\texttt{Torno = 1} o \texttt{2}) y calcula horas de mecanizado, preparación, cambios y carga/descarga. La ocupación global de las 5 máquinas es del \textbf{22\,\%} en Mejora (Torno~1: 35\,\%, Torno~2: 29\,\%, Fresadora: 21\,\%, Rectificadora: 20\,\%, Taladradora: 7\,\%) frente al 20\,\% en Base.
+    \item \textbf{Bloque 7 — Ocupación real de operarios y comprobación cruzada:} importa el \textit{State Report} de FlexSim (\texttt{Idle}, \texttt{Utilize}, \texttt{Loading}, \texttt{Unloading}, \texttt{Travel}) y descompone el tiempo ocupado de cada operario en \textbf{Bloque~A} (atención a máquinas) y \textbf{Bloque~B} (palés y traslados): \texttt{OperarioA = 61\,\%} ($978{,}4\text{ h}/1\,600\text{ h}$) y \texttt{OperarioB = 62\,\%} ($996{,}9\text{ h}/1\,600\text{ h}$).
+    \begin{importante}[¡Prueba de auditoría de oro para enseñar al profesor!]
+    En la fila~236--238 de \texttt{Tiempos Totales} comprobamos el \textit{State Report} de FlexSim contra nuestras etiquetas medidas:
+    \[
+        \text{Utilize}_{\text{FlexSim}} (1\,708{,}43\text{ h}) - \big(\text{Prep} + \text{Mec} + \text{Cambios}\big)_{\text{etiquetas}} (1\,708{,}43\text{ h}) = \mathbf{0{,}00\text{ h}}
+    \]
+    ¡Cuadra a la centésima de hora! Y además $\text{Loading}+\text{Unloading} (139{,}87\text{ h}) - \text{Carga/desc.\ piezas} (63{,}52\text{ h}) = 76{,}35\text{ h}$ aísla exactamente el tiempo dedicado a mover palés.
+    \end{importante}
+    \item \textbf{Bloque 8 — Variabilidad ciclo a ciclo e IC 95\,\%:} tabula los 10 ciclos individualmente y aplica \texttt{CONFIDENCE.T(0.05, STDEV, 10)} (t-Student con 9 grados de libertad), obteniendo $403{,}3 \pm 3{,}8$ aptas/ciclo ($\pm$1\,\% relativo), lo que demuestra estabilidad estadística.
+\end{enumerate}
+
+% ---------------------------------------------------------
+\subsection{Hoja 3 (\texttt{Costes}): Las 5 tablas, reparto salarial y comparativa final}
+
+Toda la hoja trabaja \textbf{por ciclo de 4 semanas ($160\text{ h}$)} manteniendo la \subrayar{doble visión}: coste \textbf{por uso} (solo horas trabajadas) frente a coste \textbf{total} (pagando máquinas y operarios todo el ciclo, trabajen o estén parados).
+
+\begin{enumerate}
+    \item \textbf{Tabla 1 — Datos económicos y reparto del sueldo de los 2 operarios:} recoge $1\,800\text{ h/año}$, $30\,000\text{ €/año}$ por técnico, 15\,\% de costes indirectos, amortizaciones anuales ($17\text{k}/17\text{k}/9\text{k}/23\text{k}/16\text{k}\text{ €}$) y consumo de herramientas ($32/32/15/38/28\text{ €/h}$ de mecanizado). Como ahora hay 2 operarios para 5 máquinas, la columna~E reparte cada sueldo proporcionalmente al tiempo ocupado de sus máquinas mediante \texttt{SUMIF}:
+    \begin{itemize}
+        \item \texttt{OperarioA}: \textbf{63\,\%} a Torno~1 y \textbf{37\,\%} a Fresadora (suman 100\,\% = 1 sueldo).
+        \item \texttt{OperarioB}: \textbf{52\,\%} a Torno~2, \textbf{13\,\%} a Taladradora y \textbf{35\,\%} a Rectificadora (suman 100\,\% = 1 sueldo).
+    \end{itemize}
+    \item \textbf{Tabla 2 — Costes horarios y fijos por ciclo:} tarifa horaria $\text{€/h} = \text{Anual}/1\,800$ (operario $= 16{,}67\text{ €/h}$) y coste fijo por ciclo $= \text{Anual}\times 160 / 1\,800$. Total fijo de puestos: \textbf{7\,288,89~€} máquinas + \textbf{5\,333,33~€} operarios (2 técnicos, frente a 13\,333,33~€ con 5 técnicos en Base).
+    \item \textbf{Tabla 3 — Coste total de la célula por ciclo y las 3 tarifas unitarias:} añade el coste real de herramientas ($4\,506{,}20\text{ €}$, igual en ``por uso'' y ``total'') y el 15\,\% de indirectos sobre directos. Distingue con precisión tres denominadores (¡clave si preguntan!):
+    \begin{itemize}
+        \item \textbf{Coste por pieza terminada:} $19\,697{,}69 / 442 = \mathbf{44{,}56\text{ €/pz}}$.
+        \item \textbf{Coste por pieza apta:} $19\,697{,}69 / 403{,}3 = \mathbf{48{,}84\text{ €/pz}}$ (las aptas absorben los $1\,724{,}66\text{ €}$ de las defectuosas).
+        \item \textbf{Coste por pieza apta entregada:} $19\,697{,}69 / 378{,}4 = \mathbf{52{,}06\text{ €/pz}}$ (absorbe también los $1\,216{,}15\text{ €}$ de las aptas sobrantes del colchón).
+    \end{itemize}
+    La capacidad ociosa cuesta $19\,697{,}69 - 10\,941{,}31 = \mathbf{8\,756{,}38\text{ €/ciclo}}$ (\textbf{44\,\%} del coste total, bajando 22 puntos respecto al 66\,\% del modelo base).
+    \item \textbf{Tablas 4 y 5 — Coste individual de cada uno de los 25 ejes:} la Tabla~4 calcula el coste por uso de cada referencia (repartiendo además los palés y traslados por lote con \texttt{INDEX/MATCH}); la Tabla~5 imputa el coste fijo entero de cada puesto proporcionalmente a los minutos que cada eje consume en esa máquina (\texttt{SUMPRODUCT}), y la fila~135 verifica el \textbf{cuadre contable exacto} con la Tabla~3 ($19\,697{,}69\text{ €}$).
+\end{enumerate}
+
+\figura[0.98\textwidth]{comparativa_base_mejoras.pdf}{Comparativa visual entre el Escenario Base (5 operarios) y el Escenario Mejorado (2 operarios, descarte inmediato y reposición de lotes) a partir de los Excel de 10 ciclos.}{fig:comparativa}
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \arrayrulecolor{nbRule!90!black}
+    \begin{tabular}{@{}lccc@{}}
+        \toprule
+        \rowcolor{nbKraft!55}
+        {\letraMano\bfseries Indicador (media de 10 ciclos)} & {\letraMano\bfseries Escenario Base} & {\letraMano\bfseries Escenario Mejoras} & {\letraMano\bfseries Variación} \\
+        \midrule
+        Coste total por ciclo (4 sem.) & 28\,362 € & \textbf{19\,698 €} & \textbf{$-$31\,\%} \\
+        Coste por pieza apta entregada & 80,10 €/pz & \textbf{52,06 €/pz} & \textbf{$-$35\,\%} \\
+        Porcentaje de coste por inactividad & 66\,\% & \textbf{44\,\%} & $-$22 pts \\
+        Demanda servida (aptas cubiertas) & 91,5\,\% & \textbf{97,8\,\%} & \textbf{$+$6,3 pts} \\
+        Entregas dentro de plazo semanal & 100\,\% & \textbf{100\,\%} & $=$ \\
+        Ocupación media de operarios & 22\,\% (5 op.) & \textbf{62\,\%} (2 op.) & $\times 2{,}8$ \\
+        Tiempo medio de flujo del lote & 5,2 h (máx.\ 9,6 h) & 7,8 h (máx.\ 15,8 h) & $+$2,6 h \\
+        \bottomrule
+    \end{tabular}
+    \vspace{5pt}
+    \caption{Resumen ejecutivo de resultados Base vs.\ Mejoras para defender en entrevista.}
+    \label{tab:resumen_final}
+\end{table}
+
+% =========================================================
+% CAPÍTULO 4: CHULETA DE PREGUNTAS TRAMPA PARA LA ENTREVISTA
+% =========================================================
+\clearpage
+\section{Chuleta rápida: 12 preguntas probables en la entrevista}
+
+Repasad estas 12 preguntas entre los cuatro antes de entrar; cubren prácticamente cualquier giro técnico que pueda sacar el profesor al abrir los \texttt{.fsm} o el Excel.
+
+\begin{definicion}[Preguntas sobre el Modelo Base]
+\begin{enumerate}
+    \item \textbf{¿Por qué cada estación tiene \texttt{Separator} + \texttt{Processor} + \texttt{Combiner}?} \\
+    Porque el transporte entre máquinas es por \textbf{palé completo} (lote), pero el mecanizado es \textbf{pieza a pieza}. Además, el \texttt{Separator} sirve para traspasar a cada eje las marcas de tiempo del palé.
+    \item \textbf{¿Cómo garantizáis que el torno no mezcle lotes cuando un eje vuelve a Fase~2?} \\
+    \texttt{Entrada\_Torno*} usa \textit{Port By Case} sobre \texttt{current.torneados}: si el lote entrante necesita 2 fases, solo acepta el \textbf{puerto~2} (retorno desde \texttt{Salida\_Torno*}) y bloquea el puerto~1 (lotes nuevos) hasta terminar la Fase~2.
+    \item \textbf{¿Por qué hay una cola \texttt{Piezas\_salida\_Torno*} en los tornos y no en el resto?} \\
+    Porque en los tornos \texttt{Salida\_Torno*} reutiliza el \textbf{mismo palé} que viene de \texttt{Entrada\_Torno*}; sin esa cola intermedia el torno se bloquea con la 1.\textsuperscript{a} pieza esperando al palé (\textit{deadlock}).
+    \item \textbf{¿Cómo evitáis que el \texttt{Setup} se ejecute en todas las piezas del lote?} \\
+    Cada máquina recuerda \texttt{semanaPreparada}, \texttt{tipoPreparado} y \texttt{fasePreparada}; si coinciden con el eje entrante devuelve \texttt{0}. En \texttt{On Reset} se reinician a \texttt{-1}.
+    \item \textbf{¿Por qué existe el User Command \texttt{tLab(t)}?} \\
+    Porque \texttt{Model.time} cuenta noches y fines de semana. \texttt{tLab(t)} proyecta cualquier instante al reloj laborable (L--V, 8--12 y 14--18~h) para que ni el Lead Time ni los cambios MTBF incluyan horas cerradas.
+    \item \textbf{¿Cómo se despachan los pedidos exactamente una vez por semana?} \\
+    \texttt{Almacén\_Producto\_Terminado} tiene \texttt{Send To Port = -1}. Al entrar cada palé lanza \texttt{senddelayedmessage} (0,001~s) y \texttt{On Message} comprueba si ya están los \texttt{[8, 10, 9, 10]} palés de esa semana para soltarlos juntos con \texttt{releaseitem}.
+\end{enumerate}
+\end{definicion}
+
+\begin{importante}[Preguntas sobre el Modelo de Mejoras y el Excel]
+\begin{enumerate}
+    \setcounter{enumi}{6}
+    \item \textbf{¿Por qué no pusisteis 1 solo operario o 1 solo torno?} \\
+    1 operario es imposible por la \textbf{vigilancia continua} (\texttt{useoperators = 1}: la carga útil supera 160~h/ciclo). 1 torno se probó y fallaba el plazo en el pico de la \textbf{Semana~2}.
+    \item \textbf{¿Por qué no bastaban las prioridades numéricas en los 2 operarios?} \\
+    Porque al terminar una pieza en Fresadora, el operario podía saltar al Torno antes de acabar el lote. Con \texttt{loteActivo} y \texttt{closeoutput}/\texttt{openoutput} por \textbf{puertos \texttt{S}} (sin \texttt{Model.find}), bloqueamos la máquina secundaria hasta liberar el palé completo.
+    \item \textbf{¿Por qué cambiasteis \texttt{Tamaño\_Lotes} por \texttt{item.tamLote} en \texttt{Salida\_*}?} \\
+    Porque al retirar defectuosas en estaciones previas el palé llega con menos piezas. Guardarlo en cada eje en \texttt{Entrada\_* -> On Entry} evita bloqueos y evita que dos lotes en paralelo se sobrescriban.
+    \item \textbf{¿Por qué el bucle de retirada en \texttt{Salida\_* -> On Exit} cuenta hacia atrás (\texttt{i--})?} \\
+    Porque \texttt{moveobject} saca el eje del palé y renumera los subnodos restantes; ir de \texttt{length} a \texttt{1} evita saltarse piezas defectuosas consecutivas.
+    \item \textbf{¿Cómo demostráis que los tiempos del Excel no tienen errores de medición?} \\
+    Con la auditoría del Bloque~7: \texttt{Utilize} del \textit{State Report} de FlexSim coincide con \texttt{Prep + Mec + Cambios} medidos en las etiquetas con \textbf{diferencia exacta de 0,00~h} en ambos operarios.
+    \item \textbf{¿Cuál es la principal diferencia entre 44,56 €, 48,84 € y 52,06 €/pieza?} \\
+    Dividir el coste total del ciclo ($19\,698\text{ €}$) entre las \textbf{442 terminadas} (44,56 €), las \textbf{403,3 aptas} (48,84 €, asumiendo las defectuosas) o las \textbf{378,4 aptas entregadas que cubren demanda} (52,06 €, asumiendo además el coste de las aptas sobrantes del colchón).
+\end{enumerate}
+\end{importante}
+
+\end{document}
